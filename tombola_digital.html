@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tómbola Digital</title>
+<style>
+  :root { --bg:#101629; --panel:#19233d; --gold:#ffd166; --cyan:#67e8f9; --text:#f5f7ff; --muted:#b8c3dc; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:var(--text); font-family:system-ui,-apple-system,Segoe UI,sans-serif;
+    background:radial-gradient(ellipse at top,#26365d 0%,#101629 58%); padding:28px 16px 48px; }
+  .wrap { max-width:1050px; margin:auto; }
+  header { text-align:center; margin-bottom:24px; }
+  .tag { display:inline-block; color:#101629; background:var(--gold); font-weight:800; letter-spacing:.12em; padding:6px 12px; border-radius:99px; font-size:.75rem; }
+  h1 { font-size:clamp(2rem,5vw,3.3rem); margin:12px 0 6px; }
+  header p { color:var(--muted); margin:0; }
+  .grid { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap:20px; align-items:start; }
+  .card { background:rgba(25,35,61,.94); border:1px solid #344365; border-radius:20px; padding:22px; box-shadow:0 18px 50px #0004; }
+  label { display:block; font-weight:700; margin:0 0 8px; }
+  input, textarea { width:100%; color:var(--text); background:#101a30; border:1px solid #465779; border-radius:11px; padding:12px 14px; font:inherit; outline:none; }
+  input:focus,textarea:focus { border-color:var(--cyan); box-shadow:0 0 0 3px #67e8f922; }
+  textarea { min-height:230px; resize:vertical; line-height:1.55; }
+  .hint { color:var(--muted); font-size:.88rem; margin:8px 0 16px; }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+  button { border:0; border-radius:12px; padding:12px 18px; font:inherit; font-weight:800; cursor:pointer; transition:transform .15s,filter .15s; }
+  button:hover { filter:brightness(1.08); transform:translateY(-1px); }
+  button:disabled { opacity:.45; cursor:not-allowed; transform:none; }
+  .primary { color:#172033; background:linear-gradient(135deg,#ffe08a,#ffb703); flex:1; }
+  .secondary { color:var(--text); background:#354361; }
+  .draw-area { text-align:center; }
+  .drum { min-height:245px; display:flex; flex-direction:column; justify-content:center; align-items:center; position:relative; overflow:hidden;
+    border-radius:18px; border:2px solid #7182a7; background:radial-gradient(circle at 50% 35%,#344c78,#111b31 72%); padding:22px; }
+  .drum:before,.drum:after { content:"✦"; position:absolute; color:#ffffff35; font-size:2rem; }
+  .drum:before { top:20px; left:24px; } .drum:after { bottom:18px; right:25px; }
+  .small { color:var(--cyan); font-weight:800; letter-spacing:.15em; font-size:.78rem; text-transform:uppercase; }
+  #display { font-size:clamp(1.8rem,5vw,3rem); font-weight:900; overflow-wrap:anywhere; margin:12px 0; }
+  #subdisplay { color:var(--muted); }
+  .spinning #display { animation:pulse .18s infinite alternate; }
+  @keyframes pulse { from { transform:scale(.97); opacity:.75; } to { transform:scale(1.03); opacity:1; } }
+  .stats { display:flex; justify-content:center; gap:24px; margin:18px 0; color:var(--muted); }
+  .stats strong { display:block; color:var(--gold); font-size:1.45rem; }
+  .winner-box { text-align:left; margin-top:20px; }
+  .winner-box h3 { margin:0 0 10px; }
+  #winners { list-style:none; padding:0; margin:0; max-height:190px; overflow:auto; }
+  #winners li { display:flex; justify-content:space-between; gap:12px; padding:9px 11px; margin:6px 0; background:#101a30; border-radius:9px; }
+  #winners .number { color:var(--gold); font-weight:800; }
+  .status { min-height:24px; margin-top:12px; color:var(--cyan); font-size:.9rem; }
+  footer { text-align:center; color:#8795b2; font-size:.8rem; margin-top:22px; }
+  @media(max-width:760px) { .grid { grid-template-columns:1fr; } .card { padding:17px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="tag">SORTEO ALEATORIO</span>
+    <h1 id="heading">🎉 Tómbola Digital</h1>
+    <p>Agrega los participantes, gira la tómbola y descubre quién gana.</p>
+  </header>
+  <main class="grid">
+    <section class="card">
+      <label for="raffleTitle">Título de la rifa</label>
+      <input id="raffleTitle" type="text" placeholder="Ej. Gran rifa de fin de año" value="Gran Rifa">
+      <div style="height:18px"></div>
+      <label for="names">Lista de participantes</label>
+      <textarea id="names" placeholder="Pega aquí los nombres desde Excel, uno por línea&#10;Ana Pérez&#10;Carlos López&#10;María Gómez"></textarea>
+      <p class="hint">Copia la columna de nombres desde Excel y pégala aquí. Se acepta un nombre por línea; las líneas vacías se ignoran.</p>
+      <div class="actions">
+        <button class="secondary" id="loadBtn">Cargar participantes</button>
+        <button class="secondary" id="resetBtn">↻ Resetear rifa</button>
+      </div>
+      <div class="status" id="status" aria-live="polite">Pega los nombres y presiona “Cargar participantes”.</div>
+    </section>
+    <section class="card draw-area">
+      <div class="drum" id="drum">
+        <div class="small" id="drumLabel">Preparados para el sorteo</div>
+        <div id="display">🎟️ ¡Buena suerte!</div>
+        <div id="subdisplay">El nombre ganador aparecerá aquí</div>
+      </div>
+      <div class="stats">
+        <div><strong id="remaining">0</strong>Disponibles</div>
+        <div><strong id="drawn">0</strong>Sorteados</div>
+      </div>
+      <button class="primary" id="drawBtn" disabled>🎲 ¡Sortear ganador!</button>
+      <div class="winner-box">
+        <h3>🏆 Ganadores</h3>
+        <ol id="winners"><li style="color:#8795b2">Todavía no hay ganadores.</li></ol>
+      </div>
+    </section>
+  </main>
+  <footer>El sorteo se realiza aleatoriamente en tu navegador. Cada participante puede ganar una sola vez por ronda.</footer>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let participants = [], winners = [], busy = false;
+  const title = $('raffleTitle'), names = $('names'), display = $('display'), drum = $('drum');
+
+  function updateTitle() {
+    const value = title.value.trim();
+    $('heading').textContent = value ? '🎉 ' + value : '🎉 Tómbola Digital';
+  }
+  function updateStats() {
+    $('remaining').textContent = participants.length;
+    $('drawn').textContent = winners.length;
+    $('drawBtn').disabled = busy || participants.length === 0;
+  }
+  function setStatus(message) { $('status').textContent = message; }
+  function load() {
+    if (busy) return;
+    const list = names.value.split(/\r?\n/).map(n => n.trim()).filter(Boolean);
+    if (!list.length) {
+      setStatus('⚠️ Primero pega al menos un nombre en la lista.');
+      return;
+    }
+    participants = list;
+    winners = [];
+    $('winners').innerHTML = '<li style="color:#8795b2">Todavía no hay ganadores.</li>';
+    $('drumLabel').textContent = 'Participantes cargados';
+    display.textContent = '🎟️ ¡Que comience el sorteo!';
+    $('subdisplay').textContent = 'Presiona el botón para elegir un ganador';
+    updateStats();
+    setStatus(`✅ Se cargaron ${participants.length} participante(s).`);
+  }
+  function secureIndex(max) {
+    if (window.crypto && crypto.getRandomValues) {
+      const a = new Uint32Array(1);
+      const limit = Math.floor(0x100000000 / max) * max;
+      let x;
+      do { crypto.getRandomValues(a); x = a[0]; } while (x >= limit);
+      return x % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
+  function draw() {
+    if (busy || !participants.length) return;
+    busy = true;
+    updateStats();
+    drum.classList.add('spinning');
+    $('drumLabel').textContent = 'La tómbola está girando…';
+    $('subdisplay').textContent = 'Eligiendo al azar';
+    const winnerIndex = secureIndex(participants.length);
+    const winner = participants[winnerIndex];
+    let ticks = 0;
+    const totalTicks = 24;
+    const spin = () => {
+      const randomName = participants[secureIndex(participants.length)];
+      display.textContent = randomName;
+      ticks++;
+      if (ticks < totalTicks) {
+        setTimeout(spin, 65 + ticks * 7);
+      } else {
+        participants.splice(winnerIndex, 1);
+        winners.push(winner);
+        drum.classList.remove('spinning');
+        $('drumLabel').textContent = '🏆 ¡Tenemos ganador!';
+        display.textContent = winner;
+        $('subdisplay').textContent = '¡Felicidades! 🎉';
+        const li = document.createElement('li');
+        const number = document.createElement('span');
+        number.className = 'number';
+        number.textContent = '#' + winners.length;
+        const name = document.createElement('span');
+        name.textContent = winner;
+        li.append(number, name);
+        if (winners.length === 1) $('winners').innerHTML = '';
+        $('winners').prepend(li);
+        busy = false;
+        updateStats();
+        setStatus(`🎊 Ganador: ${winner}`);
+        if (!participants.length) setStatus('🎊 ¡Sorteo finalizado! Ya se sortearon todos los participantes. Presiona “Resetear rifa” para comenzar otra ronda.');
+      }
+    };
+    spin();
+  }
+  function reset() {
+    if (busy) return;
+    participants = [];
+    winners = [];
+    names.value = '';
+    $('winners').innerHTML = '<li style="color:#8795b2">Todavía no hay ganadores.</li>';
+    $('drumLabel').textContent = 'Preparados para el sorteo';
+    display.textContent = '🎟️ ¡Buena suerte!';
+    $('subdisplay').textContent = 'El nombre ganador aparecerá aquí';
+    updateStats();
+    setStatus('Rifa reiniciada. Puedes pegar una nueva lista de participantes.');
+    names.focus();
+  }
+  $('loadBtn').addEventListener('click', load);
+  $('drawBtn').addEventListener('click', draw);
+  $('resetBtn').addEventListener('click', reset);
+  title.addEventListener('input', updateTitle);
+  updateTitle(); updateStats();
+})();
+</script>
+</body>
+</html>
